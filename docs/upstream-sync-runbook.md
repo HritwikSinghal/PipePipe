@@ -67,6 +67,17 @@ Upstream's client pin at the meta tag is normally the same commit as
 onto whatever `upstream/dev` happens to be at -- they diverge as soon as
 upstream starts the next beta.
 
+Check that every pin upstream `main` names actually exists upstream before relying on
+it: `git -C PipePipeClient fetch upstream <pin>` failing with `not our ref` means it was
+never pushed. At 2026-12-09 `main` sat 3 commits past v5.6.2 with such a client pin.
+
+**Precedent (2026-12-09): syncing onto `upstream/dev` instead of a tag.** The user chose
+the unreleased `dev` tip. Then no meta tag pins anything: base the meta on `main` as usual,
+set the client gitlink to our rebase, and move the extractor to its `origin/main` tip (the
+dev client needs extractor changes past the release pin). `release.yml` still parses the
+last released version from `app/build.gradle`, so the release name understates the content;
+say so in the release notes.
+
 Tag rollback points in **both** repos (`git tag` needs `-m` here; see Gotchas):
 
 ```sh
@@ -211,6 +222,27 @@ Resolve conflicts with these rules:
 - **Pure "both added lines" conflicts** (imports, adjacent fields, adjacent calls) are
   union merges -- HEAD side then ours. Most conflicts in a sync are this kind.
 
+**When upstream reverts a rewrite** (2026-12-09: the Kotlin detail page went back to Java),
+each fork commit stops on modify/delete for the deleted Kotlin files. `git rm` them and
+3-way-apply that commit's *old* Java hunks from the backup tag of the sync that last had the
+Java file: `git show <old-commit> -- <file> | git apply -3 --index`. Git still has the old
+blobs, so this merges instead of patching blind. Watch the old hunks' context for lines a
+later fork commit removed (there: a stale `moveThumbnailToContainer` in `onDestroyView`,
+which surfaced as a conflict twice). Prove it afterwards -- this must print nothing except
+deliberate changes:
+
+```sh
+diff <(git diff -U0 <old-base> <old-tip> -- <file> | grep '^[-+][^-+]' | sort) \
+     <(git diff -U0 <new-revert> HEAD -- <file> | grep '^[-+][^-+]' | sort)
+```
+
+**When upstream deletes what a fork commit depends on** (2026-12-09: the Compose UI, which an
+earlier fork commit gated prefetch on), fix the commit that introduced the dependency rather
+than only the last one. Otherwise every commit in between references a deleted symbol.
+Detach at it, amend, cherry-pick the rest, then confirm the final tree is unchanged
+(`git rev-parse HEAD^{tree}` before and after) and grep every commit for the deleted symbols:
+`for c in $(git rev-list <new-revert>..HEAD); do git grep -c <symbol> $c -- app/src; done`.
+
 **Auto-merged is not reviewed.** For every hook file upstream touched, diff the result
 against the pin and confirm upstream's new behaviour survived next to our hook (v5.5.0:
 multi-select's `bindSelection` in `StreamItem.kt`, `shownList()` in the adapters):
@@ -314,6 +346,17 @@ in this repo, so these resolutions are recorded and may replay automatically nex
 
 `@string/dearrow` (the settings title) is ours too, defined in `values/strings.xml`, so
 it still resolves after upstream's `donottranslate.xml` copy is reverted.
+
+Dev-tip sync (2026-12-09): `efde5863b` reverted the Kotlin detail page and restored
+`VideoDetailFragment.java` **with upstream's `DeArrowBinder` calls in it**, so it is a mixed
+commit too. The fresh revert conflicted only there and in resources; the added-lines check
+printed the 16 thumbnail loads plus the 4-line pre-DeArrow `tabsBuiltForUrl` guard.
+
+When stripping resources, touch only the files that conflicted or still carry `dearrow_`
+lines, and start from the revert's result, not from `git show HEAD:<file>`. Re-deriving every
+file from the pin re-creates files the revert deleted (`values/dearrow_ids.xml`) and keeps
+`<string name="dearrow">` in `donottranslate.xml` (no underscore, so a `name="dearrow_` strip
+misses it). Both happened once.
 
 ### 3b. Sync EVERY other submodule to upstream's new pins
 
@@ -460,8 +503,8 @@ git diff <our-old-tip> HEAD -- app/src/main/java/org/schabi/newpipe/util/dearrow
                                app/src/test/java/org/schabi/newpipe/util/dearrow/
 # 2. every bind/dispose call still exists (note the lowercase field name --
 #    grepping "DeArrow" alone misses `deArrowController.apply(...)`)
-#    The count must equal the pre-rebase tip's (25 at v5.5.0; 26 at v5.6.0, the detail
-#    page disposes in both loading paths):
+#    The count must equal the pre-rebase tip's (25 at v5.5.0; 26 at v5.6.0, the Kotlin
+#    detail page disposed in both loading paths; 25 again from the dev-tip sync, Java):
 grep -rn "deArrowController\.\|deArrowMatcher\|DeArrowPrefetcher\.prefetch" app/src/main/java | wc -l
 git grep -n "deArrowController\.\|deArrowMatcher\|DeArrowPrefetcher\.prefetch" \
   backup/pre-rebase-<V> -- app/src/main/java | wc -l
@@ -469,7 +512,7 @@ git grep -n "deArrowController\.\|deArrowMatcher\|DeArrowPrefetcher\.prefetch" \
 #    declare dearrow_badge
 comm -12 <(git diff --name-only <new-revert-commit>..HEAD -- 'app/src/main/res/layout*' | sort) \
          <(git diff --name-only <old-pin>..<new-pin> -- 'app/src/main/res/layout*' | sort)
-grep -rln "dearrow_badge" app/src/main/res/layout*      # expect 6
+grep -rln "dearrow_badge" app/src/main/res/layout*      # expect 7 (both detail layouts)
 # 4. the settings screen is still linked from its parent
 grep -rn "dearrow" app/src/main/res/xml/main_settings.xml
 # 5. no new upstream surface DeArrow would miss
@@ -487,9 +530,9 @@ calls it. The ones that matter: `DetailHeaderBinder.showInfo`,
 item holders' `updateFromItem`, `PlayQueueItemBuilder`, `StreamItem.kt`, and both
 adapters' prefetch + recycle-dispose.
 
-The experimental Compose item holders (`ComposeInfoItemHolder`,
-`ComposeLocalItemHolder`) are hooked through `info_list/DeArrowComposeItem.kt`
-since Phase 12 -- include them in this audit; the maintainer runs with that UI on.
+Upstream removed the experimental Compose list UI on `dev` (`d76e6800d`, 2026-12-06), and
+the fork's Compose layer (`DeArrowComposeItem.kt`) went with it. If a later upstream brings
+back a non-classic item holder, check 5 flags it.
 
 > **Precedent (v5.4.0).** Upstream split the `Player` god class into ~30
 > controllers and replaced `PlayQueueItem` with Kotlin `PlayerMediaItem`. The
@@ -513,6 +556,12 @@ since Phase 12 -- include them in this audit; the maintainer runs with that UI o
 >   preview frame as the placeholder, `showError()` takes the preview down.
 > - `NavigationHelper.openVideoDetailFragment` has a 9-argument core (`forcePlayFullscreen`,
 >   `previewItem`); upstream's two overloads and the fork's `previewItem` one delegate to it.
+>
+> **Superseded (dev-tip sync, 2026-12-09):** upstream reverted that rewrite (`efde5863b`), so
+> the detail page is `VideoDetailFragment.java` again and the fork's hunks are the pre-v5.6.0
+> Java ones (see section 3, "When upstream reverts a rewrite"). Hooks: `deArrowController.apply`
+> in `handleResult` after `initThumbnailViews`, `dispose` in `showLoading` and `onDestroyView`;
+> `renderedInfoUrl` is the already-drawn guard again; badge in both `fragment_video_detail.xml`.
 
 ## 5. Rebase the meta repo
 
@@ -701,6 +750,11 @@ Durable traps, all of them hit at least once:
   universal APK loses nothing versus upstream's per-ABI splits.
 - Some upstream files contain emoji (e.g. the old `VideoDetailFragment.java`). Do not
   introduce new emoji, and do not strip upstream's.
+- The `destructive_guard` hook reads SQL keywords anywhere in a shell command -- including a
+  commit message or a heredoc -- and blocks it (it caught "truncate" in a commit message).
+  Reword the message, or write long text with the file tool and pass the path.
+- Bug-finder agents on this codebase run out of turns before reporting. Ask each for its report
+  ("deliver now, at most 5 more tool calls") when it stops; do not re-spawn.
 
 ## Sync history
 
@@ -711,6 +765,7 @@ Durable traps, all of them hit at least once:
 | 2026-09-11 | v5.2.5 | v5.3.1 | 47 commits | No toolchain change; the 2b/2c hooks all survived, so the triage found nothing to fix. Upstream reverted **media3 -> ExoPlayer 2.18.7** with its SABR rewrite, rewriting `Player.java` (+245/-224) -- our 4 anchor lines re-merged cleanly and no fork file references media3. 3 trivial conflicts. The extractor pin moved `aa72c976` -> `c0cd0d61`. Follow the DeArrow hook audit in step 4a: a compile-clean rebase says nothing about a hook stranded off a live path. |
 | 2026-10-08 | v5.3.1 | v5.4.0 | 25 commits | No toolchain change; 2b/2c hooks survived. Upstream split `Player` into controllers and replaced `PlayQueueItem` with `PlayerMediaItem` (see 4a precedent) -- 2 conflicts. Bug hunt caught a stale `onDestroyView` line from an earlier resolution. Extractor `c0cd0d61` -> `c68e10e2`. Verified on the emulator (`nix run .#emulator`). |
 | 2026-10-22 | v5.4.0 | v5.5.0 | 84 commits | No toolchain change; 2b/2c hooks survived (1110 / 5.5.0). **Upstream shipped its own DeArrow** (`2a7aa49bf` + `7fbda5ef7`) with the same class names and pref keys as ours, so the client gets one `revert(dearrow)` commit on top of the pin before our commits replay. That revert also strips upstream's `dearrow_*` translations (incl. the later Swedish ones) but keeps the coroutines dependency (`ImageViewerActivity` uses it). 6 conflicts: detail-page already-drawn guard (keep upstream's `tabsBuiltForUrl` AND our `renderedInfoUrl`), local-list filter (upstream's playlist-name match + our DeArrow matcher), `InfoListAdapter` `shownList()`, imports. Meta: gitlink-only conflicts. Extractor `c68e10e2` -> `1a09d20e`. Released `pipepiped-v5.5.0-pipepiped.19` (run #19, APK versionCode 112900). |
+| 2026-12-09 | v5.6.0 | `dev` `874a7b3b4` (v5.6.2 + 15) | 23 commits | User chose the unreleased dev tip (v5.6.2 alone was 8 commits). No toolchain change; greps read `1113` / `5.6.2`. Upstream reverted its Kotlin detail page (`efde5863b`) and removed the Compose list UI (`d76e6800d`): detail hunks ported back to Java from `backup/pre-rebase-5.6.0` (net hunks identical), Compose layer removed, the gate commit fixed at its source. Bug hunt + refuters found a pre-existing crash (*Download thumbnails* off + list tap -> `Placeholder image already set`), reproduced and fixed on the emulator. Meta: one `.gitmodules` conflict. Extractor `e9818f8ef` -> `main` `f1d2503b`. |
 | 2026-11-23 | v5.5.0 | v5.6.0 | 87 commits | No toolchain change (upstream `minSdk` 23 -> 24 only); 2b/2c hooks survived (1111 / 5.6.0). **Upstream rewrote the detail page in Kotlin** (`1628ce00f`, see 4a precedent): the fork's detail-page DeArrow and instant-header hunks were ported per commit into `DetailHeaderBinder` / `VideoDetailFragment.kt` / `DetailActions`, `b6e43a767` dropped as empty. Revert: 3 DeArrow-only commits (`31e164463` new) plus hand-strips in `DetailHeaderBinder.kt`, `values-ro`, `values-sv`. Extractor `1a09d20e` -> `e9818f8ef` changed the 429 exception contract (see 3b). Upstream removed Kodi (`KoreUtils`) for PipePipe-to-PipePipe casting; `NavigationHelper` gained a `forcePlayFullscreen` overload. Meta: gitlink-only conflicts. Released `pipepiped-v5.6.0-pipepiped.20` (run #20, APK versionCode 113100). |
 
 Push the backup tags to both remotes before force-pushing, not just locally: the
