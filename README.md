@@ -36,14 +36,12 @@ upstream's, unchanged.
   removes it (one `revert(dearrow)` commit in the client) and keeps the implementation below. Both
   use the same preference keys (`dearrow_enable`, `dearrow_replace_titles`,
   `dearrow_replace_thumbnails`), so existing settings carry over. Differences that matter: ours is
-  **on by default**, covers the experimental Compose UI, the player and the queue, keeps the original
-  thumbnail until a replacement loads (upstream blanks it to a placeholder), and caches to disk.
+  **on by default**, covers the player and the queue, keeps the original thumbnail until a
+  replacement loads (upstream blanks it to a placeholder), and caches to disk.
 - **Replacement titles** from the DeArrow community on every surface: feed/lists, video detail, the
   player, the now-playing queue, and info dialogs. Optional auto-formatting of SHOUTING titles.
-  This includes the **experimental Compose UI** (*Settings -> Appearance -> Use experimental new
-  UI*): with it on, upstream routes the channel page, search, related videos, remote playlists,
-  watch history and local playlists through Compose item rows, which the fork now decorates too --
-  titles, thumbnails and the toggle badge all behave as they do in the classic UI.
+  (Upstream removed its experimental Compose list UI in December 2026, and the fork's Compose
+  DeArrow layer went with it; every list now uses the classic rows, which DeArrow covers.)
 - **Replacement thumbnails** on lists and video detail (tablet landscape layout included). The
   original is always kept until a DeArrow frame actually loads, so a not-yet-generated frame never
   leaves a blank thumbnail.
