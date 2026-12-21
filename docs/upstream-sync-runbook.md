@@ -358,6 +358,10 @@ v5.7.0 (2026-12-21): four DeArrow-only commits now (`515d15c25` added), and Port
 HEAD side of each hunk, then dropping `name="dearrow_` lines and the `<!-- DeArrow -->` comment.
 Same 20 added lines as the dev-tip sync.
 
+v5.7.1: with no new upstream DeArrow commits, rerere replays the whole revert. The quickest proof is
+that the new revert changes the same lines as the previous one:
+`diff <(git diff <old-pin> <old-revert> | grep '^[-+][^-+]' | sort) <(git diff --cached <new-pin> | grep '^[-+][^-+]' | sort)`.
+
 **Upstream fixes can live inside upstream's DeArrow, and the revert drops them.** `515d15c25`
 ("Portrait thumbnails are cropped in video lists", listed in the v5.7.0 notes as "improved
 thumbnail display for vertical videos") touches only `DeArrowBinder.kt`, because upstream routes
@@ -675,8 +679,7 @@ diff those by hand.
 ## 7. Push and release
 
 Client first, then meta (the invariant from section 0). A rebase rewrites
-history, so both need `--force-with-lease`. **The agent cannot force-push --
-the user runs these** (see Gotchas). Push the backup tags first (end of this file),
+history, so both need `--force-with-lease`. **Force-pushing needs the user's explicit yes** (see Gotchas). Push the backup tags first (end of this file),
 then hand the user these lines with the old remote tips filled in. Use the explicit
 `=patch:<sha>` lease, not the bare form: the bare form trusts the local
 remote-tracking ref, so a fetch run after the rebase would let it clobber a push you
@@ -750,9 +753,16 @@ Durable traps, all of them hit at least once:
   `git branch -f`.
 - A `commit --amend` reporting "would make it empty" means that content is
   already folded elsewhere -- drop the commit with `git reset --soft HEAD^`.
-- The agent cannot force-push, even after the user approves it. Do not look for another
-  route: hand the user the exact commands (section 7). Ordinary pushes (backup tags, the
-  post-release docs commit) work fine.
+- Force-pushes need the user's explicit yes in the same turn. Up to v5.6.2 the guard blocked
+  the agent even then; since v5.7.0 the agent's own `--force-with-lease` push has gone through
+  after the user's yes. Try it once; if the guard blocks, hand the user the exact commands
+  (section 7) rather than looking for another route.
+- **One docs commit per sync, made after the release** (user rule): record the sync and the
+  release together, then a plain push. No separate "record the release" commits.
+- **Amending the client after the meta rebase** (e.g. folding a bug-hunt fix) leaves meta
+  commits naming a client SHA that is never pushed. Re-run the meta rebase from the backup tag
+  (`git rebase --onto main <old-meta-base> backup/pre-rebase-<V>`, same gitlink loop), check
+  `git diff <old-local-patch> HEAD` shows only the gitlink, then `git checkout -B patch`.
 - In **zsh**, an unquoted `?` is a glob: `git log -1 --format=%G?` fails with "no matches
   found". Quote it: `git log -1 '--format=%G? %h %s'` (`G` = good signature).
 - After committing a multi-commit `git revert --no-commit A B`, run `git revert --quit`.
@@ -793,6 +803,7 @@ Durable traps, all of them hit at least once:
 | 2026-11-23 | v5.5.0 | v5.6.0 | 87 commits | No toolchain change (upstream `minSdk` 23 -> 24 only); 2b/2c hooks survived (1111 / 5.6.0). **Upstream rewrote the detail page in Kotlin** (`1628ce00f`, see 4a precedent): the fork's detail-page DeArrow and instant-header hunks were ported per commit into `DetailHeaderBinder` / `VideoDetailFragment.kt` / `DetailActions`, `b6e43a767` dropped as empty. Revert: 3 DeArrow-only commits (`31e164463` new) plus hand-strips in `DetailHeaderBinder.kt`, `values-ro`, `values-sv`. Extractor `1a09d20e` -> `e9818f8ef` changed the 429 exception contract (see 3b). Upstream removed Kodi (`KoreUtils`) for PipePipe-to-PipePipe casting; `NavigationHelper` gained a `forcePlayFullscreen` overload. Meta: gitlink-only conflicts. Released `pipepiped-v5.6.0-pipepiped.20` (run #20, APK versionCode 113100). |
 | 2026-12-09 | v5.6.0 | `dev` `874a7b3b4` (v5.6.2 + 15) | 23 commits | User chose the unreleased dev tip (v5.6.2 alone was 8 commits). No toolchain change; greps read `1113` / `5.6.2`. Upstream reverted its Kotlin detail page (`efde5863b`) and removed the Compose list UI (`d76e6800d`): detail hunks ported back to Java from `backup/pre-rebase-5.6.0` (net hunks identical), Compose layer removed, the gate commit fixed at its source. Bug hunt + refuters found a pre-existing crash (*Download thumbnails* off + list tap -> `Placeholder image already set`), reproduced and fixed on the emulator. Meta: one `.gitmodules` conflict. Extractor `e9818f8ef` -> `main` `f1d2503b`. Released `pipepiped-v5.6.2-pipepiped.21` (run #21, APK versionCode 113400). |
 | 2026-12-21 | `dev` `874a7b3b4` | v5.7.0 | 30 commits | No toolchain change; greps read `1114` / `5.7.0`. Revert: 4 DeArrow-only commits (`515d15c25` new, which carried upstream's portrait-thumbnail fix -- see 3a) plus strips in the detail fragment (rerere) and sv / ro / pt-BR. One rebase conflict: upstream deleted the `feed_fetch_channel_tabs` strings next to our DeArrow block. Fork net hunks line-identical in all 66 files. Extractor `f1d2503b` -> `58b8f946` (exception hierarchy redesign; none of the types `DeArrowService` uses changed). Meta: gitlink conflicts plus `README.md` (upstream rewrote its README, see 5). Ported upstream's portrait-thumbnail fit as a new fork commit (`PortraitThumbnailFit`), checked on the emulator. Released `pipepiped-v5.7.0-pipepiped.22` (run #22, APK versionCode 113600). |
+| 2026-12-21 | v5.7.0 | v5.7.1 | 3 commits | Same-day point release. No toolchain change; greps read `1115` / `5.7.1`. rerere replayed every revert resolution and the 17 fork commits replayed with zero conflicts; the new revert's +/- lines matched `.22`'s exactly. Upstream turned YouTube RSS back off by default (`d36318c11`; user chose to follow). A bug hunt found one Low portrait-fit defect, fixed in the portrait commit; amending the client tip meant re-running the meta rebase from the backup tag so no gitlink names an unpushed commit. Extractor `58b8f946` -> `3f0e7424`. Released `pipepiped-v5.7.1-pipepiped.23` (run #23). |
 
 Push the backup tags to both remotes before force-pushing, not just locally: the
 force-push is what makes the old remote history unreachable, so a tag that exists
