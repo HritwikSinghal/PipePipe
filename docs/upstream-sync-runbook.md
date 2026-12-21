@@ -363,7 +363,10 @@ Same 20 added lines as the dev-tip sync.
 thumbnail display for vertical videos") touches only `DeArrowBinder.kt`, because upstream routes
 every list thumbnail through its binder. The fork's holders load with plain Picasso into
 `centerCrop` views, so portrait thumbnails stay cropped. Read each DeArrow-only commit's message
-for a general fix like this, decide whether to port it, and say so in the release notes.
+for a general fix like this, decide whether to port it, and say so in the release notes. This one
+was ported (user decision, 2026-12-21) as `util/dearrow/PortraitThumbnailFit`: each list holder
+calls `reset` before its Picasso load and passes `fitWhenLoaded` to `into`, and
+`DeArrowItemController` calls `fit` after drawing a frame or restoring an original.
 
 When stripping resources, touch only the files that conflicted or still carry `dearrow_`
 lines, and start from the revert's result, not from `git show HEAD:<file>`. Re-deriving every
@@ -465,7 +468,7 @@ dev shell exports `JAVA_HOME`, `ANDROID_HOME`, and the `aapt2` override; `sdk.di
 in `PipePipeClient/local.properties` is written by `nix run .#debug`, so run the
 build at least once before the tests on a fresh checkout.)
 
-All DeArrow unit tests must pass (**113** as of v5.4.0). Count them from the XML
+All DeArrow unit tests must pass (**119** since v5.7.0: 113 plus `PortraitThumbnailFitTest`). Count them from the XML
 rather than trusting the console: every class must appear *and* its executed
 count must equal its `@Test` count, or a class silently stopped running.
 
@@ -536,6 +539,10 @@ git grep -nE '\bDeArrow(Binder|Row|Repository|Images|Config|Text|Api|VideoId)\b'
 
 Check 5 flags any new holder or adapter. Decide whether it shows videos before
 hooking it: v5.5.0's `ChatAdapter.kt` is live chat, so there was nothing to hook.
+
+The portrait fit rides on the same five list holders: each must still call
+`PortraitThumbnailFit.reset` before its thumbnail load and pass `fitWhenLoaded` to `into`
+(`git grep -c PortraitThumbnailFit -- app/src/main/java` -> 3 per holder, 5 holders).
 
 For each `apply()` call, open the enclosing method and confirm upstream still
 calls it. The ones that matter: `DetailHeaderBinder.showInfo`,
@@ -785,7 +792,7 @@ Durable traps, all of them hit at least once:
 | 2026-10-22 | v5.4.0 | v5.5.0 | 84 commits | No toolchain change; 2b/2c hooks survived (1110 / 5.5.0). **Upstream shipped its own DeArrow** (`2a7aa49bf` + `7fbda5ef7`) with the same class names and pref keys as ours, so the client gets one `revert(dearrow)` commit on top of the pin before our commits replay. That revert also strips upstream's `dearrow_*` translations (incl. the later Swedish ones) but keeps the coroutines dependency (`ImageViewerActivity` uses it). 6 conflicts: detail-page already-drawn guard (keep upstream's `tabsBuiltForUrl` AND our `renderedInfoUrl`), local-list filter (upstream's playlist-name match + our DeArrow matcher), `InfoListAdapter` `shownList()`, imports. Meta: gitlink-only conflicts. Extractor `c68e10e2` -> `1a09d20e`. Released `pipepiped-v5.5.0-pipepiped.19` (run #19, APK versionCode 112900). |
 | 2026-11-23 | v5.5.0 | v5.6.0 | 87 commits | No toolchain change (upstream `minSdk` 23 -> 24 only); 2b/2c hooks survived (1111 / 5.6.0). **Upstream rewrote the detail page in Kotlin** (`1628ce00f`, see 4a precedent): the fork's detail-page DeArrow and instant-header hunks were ported per commit into `DetailHeaderBinder` / `VideoDetailFragment.kt` / `DetailActions`, `b6e43a767` dropped as empty. Revert: 3 DeArrow-only commits (`31e164463` new) plus hand-strips in `DetailHeaderBinder.kt`, `values-ro`, `values-sv`. Extractor `1a09d20e` -> `e9818f8ef` changed the 429 exception contract (see 3b). Upstream removed Kodi (`KoreUtils`) for PipePipe-to-PipePipe casting; `NavigationHelper` gained a `forcePlayFullscreen` overload. Meta: gitlink-only conflicts. Released `pipepiped-v5.6.0-pipepiped.20` (run #20, APK versionCode 113100). |
 | 2026-12-09 | v5.6.0 | `dev` `874a7b3b4` (v5.6.2 + 15) | 23 commits | User chose the unreleased dev tip (v5.6.2 alone was 8 commits). No toolchain change; greps read `1113` / `5.6.2`. Upstream reverted its Kotlin detail page (`efde5863b`) and removed the Compose list UI (`d76e6800d`): detail hunks ported back to Java from `backup/pre-rebase-5.6.0` (net hunks identical), Compose layer removed, the gate commit fixed at its source. Bug hunt + refuters found a pre-existing crash (*Download thumbnails* off + list tap -> `Placeholder image already set`), reproduced and fixed on the emulator. Meta: one `.gitmodules` conflict. Extractor `e9818f8ef` -> `main` `f1d2503b`. Released `pipepiped-v5.6.2-pipepiped.21` (run #21, APK versionCode 113400). |
-| 2026-12-21 | `dev` `874a7b3b4` | v5.7.0 | 30 commits | No toolchain change; greps read `1114` / `5.7.0`. Revert: 4 DeArrow-only commits (`515d15c25` new, which carried upstream's portrait-thumbnail fix -- see 3a) plus strips in the detail fragment (rerere) and sv / ro / pt-BR. One rebase conflict: upstream deleted the `feed_fetch_channel_tabs` strings next to our DeArrow block. Fork net hunks line-identical in all 66 files. Extractor `f1d2503b` -> `58b8f946` (exception hierarchy redesign; none of the types `DeArrowService` uses changed). Meta: gitlink conflicts plus `README.md` (upstream rewrote its README, see 5). |
+| 2026-12-21 | `dev` `874a7b3b4` | v5.7.0 | 30 commits | No toolchain change; greps read `1114` / `5.7.0`. Revert: 4 DeArrow-only commits (`515d15c25` new, which carried upstream's portrait-thumbnail fix -- see 3a) plus strips in the detail fragment (rerere) and sv / ro / pt-BR. One rebase conflict: upstream deleted the `feed_fetch_channel_tabs` strings next to our DeArrow block. Fork net hunks line-identical in all 66 files. Extractor `f1d2503b` -> `58b8f946` (exception hierarchy redesign; none of the types `DeArrowService` uses changed). Meta: gitlink conflicts plus `README.md` (upstream rewrote its README, see 5). Ported upstream's portrait-thumbnail fit as a new fork commit (`PortraitThumbnailFit`), checked on the emulator. |
 
 Push the backup tags to both remotes before force-pushing, not just locally: the
 force-push is what makes the old remote history unreachable, so a tag that exists

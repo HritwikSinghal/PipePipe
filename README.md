@@ -73,6 +73,11 @@ upstream's, unchanged.
   for ~2 s while the full video info loads. The description, related videos, comments, and play
   controls fill in as soon as the fetch returns.
 
+### Portrait thumbnails in lists
+- Portrait thumbnails (YouTube Shorts) are **letterboxed instead of cropped** in video lists, feed,
+  playlists and history, whether DeArrow is on or off. Upstream v5.7.0 added this inside its own
+  DeArrow, which PipePipeD replaces, so the fork carries its own version.
+
 ### Build, packaging & release
 - **Nix toolchain** for reproducible builds and a one-command signed release (see *Building &
   installing* below): `nix run .#build` / `.#debug` / `.#install`.
