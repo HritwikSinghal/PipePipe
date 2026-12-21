@@ -352,6 +352,19 @@ Dev-tip sync (2026-12-09): `efde5863b` reverted the Kotlin detail page and resto
 commit too. The fresh revert conflicted only there and in resources; the added-lines check
 printed the 16 thumbnail loads plus the 4-line pre-DeArrow `tabsBuiltForUrl` guard.
 
+v5.7.0 (2026-12-21): four DeArrow-only commits now (`515d15c25` added), and Portuguese-Brazil
+(`0e1b5a038`) joins sv / ro as a locale that needs the strip. rerere replayed the
+`VideoDetailFragment.java` resolution; the 11 resource conflicts were resolved by keeping the
+HEAD side of each hunk, then dropping `name="dearrow_` lines and the `<!-- DeArrow -->` comment.
+Same 20 added lines as the dev-tip sync.
+
+**Upstream fixes can live inside upstream's DeArrow, and the revert drops them.** `515d15c25`
+("Portrait thumbnails are cropped in video lists", listed in the v5.7.0 notes as "improved
+thumbnail display for vertical videos") touches only `DeArrowBinder.kt`, because upstream routes
+every list thumbnail through its binder. The fork's holders load with plain Picasso into
+`centerCrop` views, so portrait thumbnails stay cropped. Read each DeArrow-only commit's message
+for a general fix like this, decide whether to port it, and say so in the release notes.
+
 When stripping resources, touch only the files that conflicted or still carry `dearrow_`
 lines, and start from the revert's result, not from `git show HEAD:<file>`. Re-deriving every
 file from the pin re-creates files the revert deleted (`values/dearrow_ids.xml`) and keeps
@@ -593,6 +606,11 @@ done
 At v5.5.0 this was 14 commits, gitlink-only conflicts, and both byte-faithfulness diffs
 below came back empty.
 
+`README.md` conflicts when upstream rewrites its README (v5.7.0). Our README is our section
+prepended to upstream's, plus two edits to upstream lines: the `<h2>` title gets
+` (upstream)`, and the donation sentence loses its trailing emoji. Take upstream's new text and
+re-apply only those two edits. Pass `--autostash` if the working tree has uncommitted edits.
+
 If our history carries throwaway churn (gitlink bumps, add-then-delete pairs)
 the literal rebase stops on conflicts that are pure noise. In that case
 **direct-construct** instead -- branch off `main`, `git checkout <old-tip> -- <paths>`
@@ -765,8 +783,9 @@ Durable traps, all of them hit at least once:
 | 2026-09-11 | v5.2.5 | v5.3.1 | 47 commits | No toolchain change; the 2b/2c hooks all survived, so the triage found nothing to fix. Upstream reverted **media3 -> ExoPlayer 2.18.7** with its SABR rewrite, rewriting `Player.java` (+245/-224) -- our 4 anchor lines re-merged cleanly and no fork file references media3. 3 trivial conflicts. The extractor pin moved `aa72c976` -> `c0cd0d61`. Follow the DeArrow hook audit in step 4a: a compile-clean rebase says nothing about a hook stranded off a live path. |
 | 2026-10-08 | v5.3.1 | v5.4.0 | 25 commits | No toolchain change; 2b/2c hooks survived. Upstream split `Player` into controllers and replaced `PlayQueueItem` with `PlayerMediaItem` (see 4a precedent) -- 2 conflicts. Bug hunt caught a stale `onDestroyView` line from an earlier resolution. Extractor `c0cd0d61` -> `c68e10e2`. Verified on the emulator (`nix run .#emulator`). |
 | 2026-10-22 | v5.4.0 | v5.5.0 | 84 commits | No toolchain change; 2b/2c hooks survived (1110 / 5.5.0). **Upstream shipped its own DeArrow** (`2a7aa49bf` + `7fbda5ef7`) with the same class names and pref keys as ours, so the client gets one `revert(dearrow)` commit on top of the pin before our commits replay. That revert also strips upstream's `dearrow_*` translations (incl. the later Swedish ones) but keeps the coroutines dependency (`ImageViewerActivity` uses it). 6 conflicts: detail-page already-drawn guard (keep upstream's `tabsBuiltForUrl` AND our `renderedInfoUrl`), local-list filter (upstream's playlist-name match + our DeArrow matcher), `InfoListAdapter` `shownList()`, imports. Meta: gitlink-only conflicts. Extractor `c68e10e2` -> `1a09d20e`. Released `pipepiped-v5.5.0-pipepiped.19` (run #19, APK versionCode 112900). |
-| 2026-12-09 | v5.6.0 | `dev` `874a7b3b4` (v5.6.2 + 15) | 23 commits | User chose the unreleased dev tip (v5.6.2 alone was 8 commits). No toolchain change; greps read `1113` / `5.6.2`. Upstream reverted its Kotlin detail page (`efde5863b`) and removed the Compose list UI (`d76e6800d`): detail hunks ported back to Java from `backup/pre-rebase-5.6.0` (net hunks identical), Compose layer removed, the gate commit fixed at its source. Bug hunt + refuters found a pre-existing crash (*Download thumbnails* off + list tap -> `Placeholder image already set`), reproduced and fixed on the emulator. Meta: one `.gitmodules` conflict. Extractor `e9818f8ef` -> `main` `f1d2503b`. Released `pipepiped-v5.6.2-pipepiped.21` (run #21, APK versionCode 113400). |
 | 2026-11-23 | v5.5.0 | v5.6.0 | 87 commits | No toolchain change (upstream `minSdk` 23 -> 24 only); 2b/2c hooks survived (1111 / 5.6.0). **Upstream rewrote the detail page in Kotlin** (`1628ce00f`, see 4a precedent): the fork's detail-page DeArrow and instant-header hunks were ported per commit into `DetailHeaderBinder` / `VideoDetailFragment.kt` / `DetailActions`, `b6e43a767` dropped as empty. Revert: 3 DeArrow-only commits (`31e164463` new) plus hand-strips in `DetailHeaderBinder.kt`, `values-ro`, `values-sv`. Extractor `1a09d20e` -> `e9818f8ef` changed the 429 exception contract (see 3b). Upstream removed Kodi (`KoreUtils`) for PipePipe-to-PipePipe casting; `NavigationHelper` gained a `forcePlayFullscreen` overload. Meta: gitlink-only conflicts. Released `pipepiped-v5.6.0-pipepiped.20` (run #20, APK versionCode 113100). |
+| 2026-12-09 | v5.6.0 | `dev` `874a7b3b4` (v5.6.2 + 15) | 23 commits | User chose the unreleased dev tip (v5.6.2 alone was 8 commits). No toolchain change; greps read `1113` / `5.6.2`. Upstream reverted its Kotlin detail page (`efde5863b`) and removed the Compose list UI (`d76e6800d`): detail hunks ported back to Java from `backup/pre-rebase-5.6.0` (net hunks identical), Compose layer removed, the gate commit fixed at its source. Bug hunt + refuters found a pre-existing crash (*Download thumbnails* off + list tap -> `Placeholder image already set`), reproduced and fixed on the emulator. Meta: one `.gitmodules` conflict. Extractor `e9818f8ef` -> `main` `f1d2503b`. Released `pipepiped-v5.6.2-pipepiped.21` (run #21, APK versionCode 113400). |
+| 2026-12-21 | `dev` `874a7b3b4` | v5.7.0 | 30 commits | No toolchain change; greps read `1114` / `5.7.0`. Revert: 4 DeArrow-only commits (`515d15c25` new, which carried upstream's portrait-thumbnail fix -- see 3a) plus strips in the detail fragment (rerere) and sv / ro / pt-BR. One rebase conflict: upstream deleted the `feed_fetch_channel_tabs` strings next to our DeArrow block. Fork net hunks line-identical in all 66 files. Extractor `f1d2503b` -> `58b8f946` (exception hierarchy redesign; none of the types `DeArrowService` uses changed). Meta: gitlink conflicts plus `README.md` (upstream rewrote its README, see 5). |
 
 Push the backup tags to both remotes before force-pushing, not just locally: the
 force-push is what makes the old remote history unreachable, so a tag that exists
