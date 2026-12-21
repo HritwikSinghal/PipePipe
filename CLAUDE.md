@@ -1,5 +1,7 @@
 ## Long-Running Project
 
+**Tracker migration pending -- do this first, with the user's go-ahead.** This tracker uses an old layout that the `long` skill and the session-start hook no longer read. Run `mkdir -p claude && git mv docs/progress.md claude/progress.md`; move the open work items into `claude/todo.md` and leave current state, next actions and decisions in `claude/progress.md` (templates: `~/.claude/skills/long/references/`); real project docs stay in `docs/`. Then rewrite this section to point at `claude/` and delete this note.
+
 This project uses session-persistent tracking. At the start of every session:
 1. Read `docs/progress.md` silently for a full catch-up -- do not ask the user to re-explain anything.
 2. Do NOT automatically continue working -- wait for the user to indicate they want to proceed.
